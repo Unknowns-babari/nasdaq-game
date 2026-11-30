@@ -148,7 +148,7 @@ td.hc{padding:0 0 0 4px!important;width:30px}
 .pprice{font-size:34px;font-weight:800;letter-spacing:-.03em;margin:14px 0 0}
 .pchg{font-size:15px;font-weight:600}
 .real{font-size:12px;font-weight:600;color:var(--blue);background:var(--dnbg);padding:2px 8px;border-radius:6px;margin-left:8px;vertical-align:4px}
-.fig{position:relative;height:300px;margin:12px 0 4px}.fig>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.fig{position:relative;height:340px;margin:12px 0 4px}.ctl{flex-wrap:wrap;gap:8px}#tf button[disabled]{opacity:.35}.fig>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
 .ctl{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .pos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
 .pos div{background:var(--page);border-radius:12px;padding:10px 14px}
@@ -302,7 +302,8 @@ td.hc{padding:0 0 0 4px!important;width:30px}
   <div class="phead"><div class="logo" id="pLogo"></div><div><div class="pname" id="pName"></div><div class="psub" id="pSub"></div></div><button class="heart big" id="pHeart" aria-label="관심 종목"></button><button class="x" id="pClose" aria-label="닫기" style="margin-left:0">×</button></div>
   <div class="pprice num" id="pPrice"></div><div class="pchg num" id="pChg"></div><div class="mute" style="font-size:13px;margin-top:2px" id="pYield"></div>
   <div class="fig"><canvas id="cv" aria-label="가격 차트"></canvas></div>
-  <div class="ctl"><span class="mute" style="font-size:13px">1칸 = 15초 · 차트에 마우스를 올리면 가격이 보여요</span><div class="seg"><button data-c="line" class="on">라인</button><button data-c="candle">캔들</button></div></div>
+  <div class="ctl"><div class="seg" id="tf" role="group" aria-label="차트 기간"><button data-tf="live" class="on">실시간</button><button data-tf="m">분</button><button data-tf="h">시간</button><button data-tf="d">일</button><button data-tf="mo">월</button><button data-tf="y">년</button></div><div class="seg"><button data-c="line" class="on">라인</button><button data-c="candle">캔들</button></div></div>
+  <div class="mute" style="font-size:13px;margin:2px 0 4px" id="tfNote">1칸 = 15초 · 차트에 마우스를 올리면 가격이 보여요</div>
   <div class="pos" id="pos"></div>
   <div class="closedbar" id="pClosed" hidden></div>
   <div class="act"><button class="sell" id="openSell">판매하기</button><button class="buy" id="openBuy">구매하기</button></div>
@@ -959,7 +960,7 @@ function renderSheet(){
   $('shSum').innerHTML=rows.map(r=>`<div class="${r[2]?'big':''}"><span class="mute">${r[0]}</span><span class="num ${r[3]||''}">${r[1]}</span></div>`).join('');
   $('shGo').textContent=omode==='mkt'?`${ip(n)}주 ${buy?'구매하기':'판매하기'}`:`${ip(n)}주 ${$('shGo').dataset.label}`;
 }
-function openDetail(i){G.sel=i;detailOpen=true;$('pdim').classList.add('show');hoverX=null;renderDetail();setTimeout(()=>$('pClose').focus(),30)}
+function openDetail(i){G.sel=i;detailOpen=true;$('pdim').classList.add('show');hoverX=null;if(TF!=='live'&&hasHist(i))loadHist(i);renderDetail();setTimeout(()=>$('pClose').focus(),30)}
 function closeDetail(){detailOpen=false;$('pdim').classList.remove('show')}
 
 // ---- 지수·작은 차트 ----
@@ -1057,18 +1058,47 @@ function renderDetail(){
 }
 function col(v){const p=$('probe');p.style.color=`var(${v})`;return getComputedStyle(p).color}
 const cv=$('cv');
+// ---- 차트 기간 (실시간=게임 15초 캔들 / 분·시간·일·월·년=실제 캔들+거래량) ----
+let TF='live';const HIST={},TFN={live:'1칸 = 15초',m:'1칸 = 1분 · 한국 시간',h:'1칸 = 1시간 · 한국 시간',d:'1칸 = 1일',mo:'1칸 = 1달',y:'1칸 = 1년'};
+const TFSEC={m:60,h:3600,d:86400,mo:31*86400,y:366*86400};
+const hasHist=i=>DEF[i][6]!=='bond';
+async function loadHist(i){const t=DEF[i][0],c=HIST[t];if(c&&(c.busy||Date.now()-c.at<180e3))return;HIST[t]={...(c||{}),busy:1,at:Date.now()};
+  try{let r=await fetch(`https://raw.githubusercontent.com/Unknowns-babari/nasdaq-game/hist/h/${encodeURIComponent(t)}.json?t=${Math.floor(Date.now()/6e4)}`,{cache:'no-store'}).catch(()=>null);
+    if(!r||!r.ok)r=await fetch(`https://api.github.com/repos/Unknowns-babari/nasdaq-game/contents/h/${encodeURIComponent(t)}.json?ref=hist`,{headers:{Accept:'application/vnd.github.raw'},cache:'no-store'});
+    HIST[t]={d:r.ok?await r.json():null,at:Date.now(),miss:!r.ok}}catch(e){HIST[t]={d:null,at:Date.now(),miss:1}}
+  if(G.sel===i&&detailOpen)draw()}
+function frameData(i){const raw=HIST[DEF[i][0]]&&HIST[DEF[i][0]].d;if(!raw)return null;
+  let a;if(TF==='y'){const by={};(raw.mo||[]).forEach(([t,o,h,l,c,v])=>{const y=new Date((t+9*3600)*1e3).getUTCFullYear();const b=by[y];if(!b)by[y]={t,o,h,l,c,v};else{b.h=Math.max(b.h,h);b.l=Math.min(b.l,l);b.c=c;b.v+=v}});a=Object.values(by).sort((x,y)=>x.t-y.t)}
+  else a=(raw[TF]||[]).map(([t,o,h,l,c,v])=>({t,o,h,l,c,v}));
+  if(!a.length)return a;a=a.slice();const s=G.stocks[i],now=Date.now()/1e3,L=a[a.length-1];
+  // 마지막 캔들에 현재 실제 가격 이어 붙이기 (거래 중일 때만)
+  if(REAL[i]&&!isClosed(i)){if(now-L.t<TFSEC[TF])a[a.length-1]={...L,c:s.p,h:Math.max(L.h,s.p),l:Math.min(L.l,s.p)};
+    else if(TF==='m'){const t=Math.floor(now/60)*60;a.push({t,o:s.p,h:s.p,l:s.p,c:s.p,v:0})}}
+  return a}
+const fmtV=v=>v>=1e8?(v/1e8).toFixed(v>=1e9?0:1)+'억':v>=1e4?(v/1e4).toFixed(v>=1e5?0:1)+'만':String(v);
+function fmtT(t){const d=new Date((t+9*3600)*1e3),y=d.getUTCFullYear(),mo=d.getUTCMonth()+1,dd=d.getUTCDate(),hh=d.getUTCHours(),mi=String(d.getUTCMinutes()).padStart(2,'0');
+  return TF==='m'?`${mo}/${dd} ${hh}:${mi}`:TF==='h'?`${mo}/${dd} ${hh}시`:TF==='d'?`${y}.${mo}.${dd}`:TF==='mo'?`${y}.${mo}`:`${y}년`}
+function setTF(t){TF=t;document.querySelectorAll('[data-tf]').forEach(o=>o.classList.toggle('on',o.dataset.tf===t));$('tfNote').textContent=TFN[t]+' · 차트에 마우스를 올리면 '+(t==='live'?'가격이':'가격과 거래량이')+' 보여요';hoverX=null;if(t!=='live')loadHist(G.sel);draw()}
 function draw(){
   const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
   const dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;
   const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
-  const s=G.stocks[G.sel],N=W<520?40:70,d=s.c.concat([s.cur]).slice(-N),PT=24,PB=20;
+  const s=G.stocks[G.sel];document.querySelectorAll('[data-tf]').forEach(o=>{if(o.dataset.tf!=='live')o.disabled=!hasHist(G.sel)});if(TF!=='live'&&!hasHist(G.sel))TF='live';
+  let d,N,PT=24,PB=20,VH=0;
+  if(TF==='live'){N=W<520?40:70;d=s.c.concat([s.cur]).slice(-N)}
+  else{const fd=frameData(G.sel);if(Date.now()-(HIST[DEF[G.sel][0]]||{at:0}).at>180e3)loadHist(G.sel);
+    if(!fd||!fd.length){x.fillStyle=col('--sub');x.font='600 14px "Pretendard Variable",sans-serif';x.textAlign='center';x.textBaseline='middle';
+      const h0=HIST[DEF[G.sel][0]];x.fillText(!h0||h0.busy?'차트 데이터를 불러오는 중이에요':h0.miss?'아직 이 종목의 차트 데이터가 없어요 (잠시 후 다시 시도)':'이 기간의 데이터가 없어요',W/2,H/2);x.textAlign='start';return}
+    N=Math.min(fd.length,chartType==='candle'?(W<520?50:90):(W<520?80:160));d=fd.slice(-N);VH=Math.round(H*.2);PB=20+VH}
   let mn=Math.min(...d.map(b=>chartType==='line'?b.c:b.l)),mx=Math.max(...d.map(b=>chartType==='line'?b.c:b.h));const h=G.hold[G.sel];
   if(h&&h.a<mx*1.15&&h.a>mn*.85){mn=Math.min(mn,h.a);mx=Math.max(mx,h.a)}
   const pad=(mx-mn)*.08||mx*.005;mn-=pad;mx+=pad;
   const cw=W/N,X=i=>i*cw+cw/2+(N-d.length)*cw,Y=v=>PT+(mx-v)/(mx-mn)*(H-PT-PB);
   const sub=col('--sub'),line=col('--line'),ink=col('--ink'),lc=s.p>=d[0].c?UP:DN;
   x.font='600 12px "Pretendard Variable",sans-serif';
-  const ry=Y(s.ref);if(ry>PT&&ry<H-PB){x.strokeStyle=line;x.lineWidth=1;x.setLineDash([3,4]);x.beginPath();x.moveTo(0,ry);x.lineTo(W,ry);x.stroke();x.setLineDash([])}
+  if(VH){const vm=Math.max(1,...d.map(b=>b.v||0)),vb=H-18,vt=H-PB+8;x.globalAlpha=.45;d.forEach((b,i)=>{if(!b.v)return;const bh=(b.v/vm)*(vb-vt);x.fillStyle=b.c>=b.o?UP:DN;x.fillRect(X(i)-cw*.36,vb-bh,Math.max(1,cw*.72),bh)});x.globalAlpha=1;
+    x.fillStyle=sub;x.textBaseline='top';x.fillText('거래량',W-x.measureText('거래량').width-2,vt-2);x.textBaseline='bottom';x.fillText(fmtT(d[0].t),2,H);const lt=fmtT(d[d.length-1].t),lw=x.measureText(lt).width;x.fillText(lt,W-lw-2,H)}
+  const ry=TF==='live'||TF==='m'?Y(s.ref):-1;if(ry>PT&&ry<H-PB){x.strokeStyle=line;x.lineWidth=1;x.setLineDash([3,4]);x.beginPath();x.moveTo(0,ry);x.lineTo(W,ry);x.stroke();x.setLineDash([])}
   if(chartType==='line'){
     const g=x.createLinearGradient(0,PT,0,H-PB);g.addColorStop(0,lc+'38');g.addColorStop(1,lc+'00');
     x.beginPath();d.forEach((b,i)=>i?x.lineTo(X(i),Y(b.c)):x.moveTo(X(i),Y(b.c)));x.lineTo(X(d.length-1),H-PB);x.lineTo(X(0),H-PB);x.closePath();x.fillStyle=g;x.fill();
@@ -1084,7 +1114,7 @@ function draw(){
   if(h){const yy=Y(h.a);if(yy>PT&&yy<H-PB){x.strokeStyle=ink;x.globalAlpha=.35;x.setLineDash([5,4]);x.beginPath();x.moveTo(0,yy);x.lineTo(W,yy);x.stroke();x.setLineDash([]);x.globalAlpha=1;x.fillStyle=sub;x.textBaseline='bottom';x.fillText('내 평균 '+fp(G.sel,h.a),4,yy-3)}}
   if(hoverX!=null){const i=Math.max(0,Math.min(d.length-1,Math.round((hoverX-cw/2)/cw-(N-d.length))));const b=d[i],hx=X(i),hy=Y(b.c);
     x.strokeStyle=sub;x.lineWidth=1;x.beginPath();x.moveTo(hx,PT-8);x.lineTo(hx,H-PB);x.stroke();x.fillStyle=lc;x.beginPath();x.arc(hx,hy,4,0,7);x.fill();
-    const sec=(d.length-1-i)*15,tx=`${fp(G.sel,b.c)} · ${sec?(sec>=60?Math.floor(sec/60)+'분 ':'')+(sec%60?sec%60+'초 ':'')+'전':'지금'}`;
+    const sec=(d.length-1-i)*15,tx=TF!=='live'?`${fp(G.sel,b.c)} · ${fmtT(b.t)}${b.v?' · 거래량 '+fmtV(b.v):''}`:`${fp(G.sel,b.c)} · ${sec?(sec>=60?Math.floor(sec/60)+'분 ':'')+(sec%60?sec%60+'초 ':'')+'전':'지금'}`;
     x.font='700 13px "Pretendard Variable",sans-serif';const tw=x.measureText(tx).width;x.fillStyle=ink;x.textBaseline='top';x.fillText(tx,Math.min(W-tw-4,Math.max(4,hx-tw/2)),0)}
 }
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();hoverX=e.clientX-r.left;draw()});
@@ -1199,6 +1229,7 @@ document.querySelectorAll('.rtabs button').forEach(b=>b.addEventListener('click'
 $('more').addEventListener('click',()=>{showAll=!showAll;lastSort=-99;render()});
 $('search').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();lastSort=-99;render()});
 document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{chartType=b.dataset.c;document.querySelectorAll('[data-c]').forEach(o=>o.classList.toggle('on',o===b));draw()}));
+document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',()=>setTF(b.dataset.tf)));
 $('openBuy').addEventListener('click',()=>openSheet(true));
 $('openSell').addEventListener('click',()=>openSheet(false));
 $('pClose').addEventListener('click',closeDetail);

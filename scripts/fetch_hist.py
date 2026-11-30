@@ -40,6 +40,12 @@ def candles(y, rng, itv):
                 if None in (o, h, l, c):
                     continue
                 out.append([t, rnd(o), rnd(h), rnd(l), rnd(c), int(v or 0)])
+            # 야후는 맨 끝에 '지금' 시점 캔들을 따로 붙여 줄 때가 있어 같은 기간 캔들과 합침
+            gap = {'1m': 60, '60m': 3600, '1d': 86400}.get(itv)
+            ym = lambda s: time.strftime('%Y-%m', time.gmtime(s + 9 * 3600))
+            if len(out) >= 2 and (out[-1][0] - out[-2][0] < gap if gap else ym(out[-1][0]) == ym(out[-2][0])):
+                p, l2 = out[-2], out.pop()
+                out[-1] = [p[0], p[1], max(p[2], l2[2]), min(p[3], l2[3]), l2[4], p[5] + l2[5]]
             return out
         except Exception:
             time.sleep(1.5)
