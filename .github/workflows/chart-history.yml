@@ -1,0 +1,42 @@
+name: 차트 데이터 갱신
+# 한 번 실행되면 최대 5시간 40분 동안: 시작할 때 일봉·월봉, 20분마다 1분봉·1시간봉을 받아 hist 브랜치에 올림.
+# hist 브랜치는 사이트 빌드를 일으키지 않고, 사이트는 raw.githubusercontent.com에서 종목별 파일을 읽음.
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: chart-history
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      OUTDIR: /tmp/hist
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 차트 데이터 받아 hist 브랜치에 올리기
+        run: |
+          mkdir -p /tmp/hist
+          if git fetch -q origin hist 2>/dev/null; then git --work-tree=/tmp/hist checkout FETCH_HEAD -- . 2>/dev/null || true; git reset -q; fi
+          push() {
+            ( cd /tmp/hist && rm -rf .git && git init -q && git checkout -q -b hist && git add -A \
+              && git -c user.name='github-actions[bot]' -c user.email='41898699+github-actions[bot]@users.noreply.github.com' commit -qm "차트 데이터" \
+              && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hist ) || echo "올리기 실패"
+          }
+          end=$(( $(date +%s) + 340*60 ))
+          python scripts/fetch_hist.py long || echo "일봉·월봉 실패"
+          while :; do
+            git pull -q --rebase origin main || true
+            python scripts/fetch_hist.py intraday || echo "분봉·시간봉 실패"
+            push
+            [ $(( $(date +%s) + 1200 )) -lt $end ] || break
+            sleep 1200
+          done
