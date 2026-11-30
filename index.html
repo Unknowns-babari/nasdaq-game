@@ -813,7 +813,10 @@ function yieldOf(i){const t=DEF[i][0];if(BOND[t])return G.stocks[i].y!=null?G.st
 const NOLEV=DEF.map((d,i)=>d[7]||d[6]==='bond'?-1:i).filter(i=>i>=0);
 const cusd=n=>{const a=Math.abs(n),sg=n<0?'-':'';return a>=1e9?sg+'$'+(a/1e9).toFixed(2)+'B':a>=1e6?sg+'$'+(a/1e6).toFixed(2)+'M':a>=1e4?sg+'$'+(a/1e3).toFixed(1)+'K':usd(n)};
 const csgn=n=>(n>0?'+':'')+cusd(n);
-const REAL={};let showAll=false,G,timer=null,speed=1,paused=false,chartType='line',hoverX=null,sheet=null,detailOpen=false,fSec='all',fSort='abs',query='',orderSig='',lastSort=-99;
+const REAL={},RFX={};
+// 환율 등락: 전일 종가(없으면 게임 기준 환율) 대비
+const fxRef=c=>c==='KRW'?(G.fxref||FX0):(G.jfxref||JFX0),fxChg=c=>(c==='KRW'?G.fx:G.jfx)/fxRef(c)-1,fxDiff=c=>(c==='KRW'?G.fx:G.jfx)-fxRef(c);
+const fxSgn=v=>(v>0?'▲':v<0?'▼':'')+Math.abs(v).toFixed(2);let showAll=false,G,timer=null,speed=1,paused=false,chartType='line',hoverX=null,sheet=null,detailOpen=false,fSec='all',fSort='abs',query='',orderSig='',lastSort=-99;
 
 // ---- 휴장일 (거래소 공지 기준) ----
 const HOL={
@@ -843,8 +846,8 @@ function tickOnce(){
   G.tick++;
   if(Math.random()<.01)G.regime=(Math.random()-.5)*.000016;
   if(Math.random()<.01)G.rr=(Math.random()-.5)*.00002;if(G.rr==null)G.rr=0;
-  if(G.fx==null)G.fx=FX0;G.fx*=Math.exp(norm()*.0045*.0034);if(G.krw==null)G.krw=0;
-  if(G.jfx==null)G.jfx=JFX0;G.jfx*=Math.exp(norm()*.005*.0034);if(G.jpy==null)G.jpy=0;
+  if(G.fx==null)G.fx=FX0;if(!RFX.KRW)G.fx*=Math.exp(norm()*.0045*.0034);if(G.krw==null)G.krw=0;
+  if(G.jfx==null)G.jfx=JFX0;if(!RFX.JPY)G.jfx*=Math.exp(norm()*.005*.0034);if(G.jpy==null)G.jpy=0;
   const zm=norm()*.000037+G.regime;
   const zk=zm*.4+norm()*.000042,zj=zm*.4+norm()*.000037;
   G.stocks.forEach((s,i)=>{
@@ -997,7 +1000,7 @@ function renderMarket(){
   const spy=DEF.findIndex(d=>d[0]==='SPY');
   if(G.fxh==null||G.fxh.length===0)G.fxh=[G.fx];if(G.tick%15===0&&G.fxh[G.fxh.length-1]!==G.fx){G.fxh.push(G.fx);if(G.fxh.length>40)G.fxh.shift()}
   items.splice(1,0,{nm:'비트코인',v:usd(bt.last),chg:bt.chg,s:bt.v,i:BTC});
-  items.push({nm:'달러 환율 (원)',v:G.fx.toFixed(2),chg:G.fx/FX0-1,s:G.fxh.concat([G.fx]),fx:1});
+  items.push({nm:'달러 환율 (원)',v:G.fx.toFixed(2),chg:fxChg('KRW'),s:G.fxh.concat([G.fx]),fx:1});
   items.push({nm:'S&P 500 (SPY)',v:usd(G.stocks[spy].p),chg:G.stocks[spy].p/G.stocks[spy].ref-1,s:G.stocks[spy].c.slice(-30).map(b=>b.c).concat([G.stocks[spy].p]),i:spy});
   items.push(pick(st[0],'가장 많이 오른 종목'),pick(st[st.length-1],'가장 많이 내린 종목'));
   $('mGrid').innerHTML=items.map(x=>`<div class="mi${x.i!=null||x.fx?' click':''}"${x.i!=null?` data-i="${x.i}"`:''}${x.fx?' data-fx="1"':''}>${spark(x.s,x.chg>=0?UP:DN,true)}<div><div class="nm">${esc(x.nm)}</div><div class="v num">${esc(x.v)} <span class="c ${cls(x.chg)}">${pct(x.chg)}</span></div></div></div>`).join('');
@@ -1033,8 +1036,8 @@ function renderMine(){
 }
 function renderTicker(){
   const parts=[0,1,2,3,4,5].map(k=>{const x=idxInfo(k,1);return `<span>${IDX[k][0]}<b class="num">${x.last.toFixed(2)}</b><span class="${cls(x.chg)} num">${pct(x.chg)}</span></span>`});
-  parts.push(`<span>달러 환율<b class="num">${G.fx.toFixed(2)}원</b><span class="${cls(G.fx/FX0-1)} num">${pct(G.fx/FX0-1)}</span></span>`);
-  parts.push(`<span>엔 환율<b class="num">${G.jfx.toFixed(2)}엔</b><span class="${cls(G.jfx/JFX0-1)} num">${pct(G.jfx/JFX0-1)}</span></span>`);
+  parts.push(`<span>달러 환율<b class="num">${G.fx.toFixed(2)}원</b><span class="${cls(fxChg('KRW'))} num">${fxSgn(fxDiff('KRW'))} ${pct(fxChg('KRW'))}</span></span>`);
+  parts.push(`<span>엔 환율<b class="num">${G.jfx.toFixed(2)}엔</b><span class="${cls(fxChg('JPY'))} num">${fxSgn(fxDiff('JPY'))} ${pct(fxChg('JPY'))}</span></span>`);
   {const b=G.stocks[BTC],c=b.p/b.ref-1;parts.push(`<span>비트코인<b class="num">${esc(usd(b.p))}</b><span class="${cls(c)} num">${pct(c)}</span></span>`)}
   for(const [j,s] of G.stocks.entries()){const c=s.p/s.ref-1;parts.push(`<span>${esc(CUR(j)==='USD'?s.t:s.name)}<b class="num">${esc(fp(j,s.p))}</b><span class="${cls(c)} num">${pct(c)}</span></span>`)}
   $('tick').innerHTML=parts.join('<span style="display:inline-block;width:18px"></span>');
@@ -1104,7 +1107,7 @@ function renderFx(){if(!$('xdim').classList.contains('show'))return;const [fr,to
   $('xHaveL').textContent='보유 '+curName(fr);$('xHave').textContent=money(fr,wal(fr));
   $('xAmtL').textContent=`바꿀 ${curName(fr)} (${fr==='USD'?'$':fr==='KRW'?'원':'엔'})`;
   const out=xconv(a,fr,to)*(1-FXFEE),r=to==='USD'?rateOf(fr):rateOf(to);
-  $('xSum').innerHTML=`<div><span class="mute">적용 환율</span><span class="num">1달러 = ${r.toFixed(2)}${(fr==='USD'?to:fr)==='KRW'?'원':'엔'}</span></div><div><span class="mute">수수료 0.1%</span><span class="num">${money(to,xconv(a,fr,to)*FXFEE)}</span></div><div class="big"><span class="mute">받을 금액</span><span class="num">${money(to,out)}</span></div>`}
+  $('xSum').innerHTML=`<div><span class="mute">적용 환율</span><span class="num">1달러 = ${r.toFixed(2)}${(fr==='USD'?to:fr)==='KRW'?'원':'엔'} <span class="${cls(fxChg(fr==='USD'?to:fr))}">${fxSgn(fxDiff(fr==='USD'?to:fr))} (${pct(fxChg(fr==='USD'?to:fr))})</span></span></div><div><span class="mute">수수료 0.1%</span><span class="num">${money(to,xconv(a,fr,to)*FXFEE)}</span></div><div class="big"><span class="mute">받을 금액</span><span class="num">${money(to,out)}</span></div>`}
 function doFx(){const [fr,to]=xdir.split('-'),a=+$('xAmt').value||0;if(!(a>0))return toast('금액을 입력해 주세요');
   if(a>wal(fr)+1e-6)return toast(curName(fr)+'가 부족해요');const out=xconv(a,fr,to)*(1-FXFEE);addW(fr,-a);addW(to,out);
   G.log.unshift({t:`환전 · ${curName(fr)} → ${curName(to)}`,d:`${money(fr,a)} → ${money(to,out)}`,c:to==='USD'?'up':'dn',at:G.tick});toast(`${money(to,out)}로 바꿨어요`);
@@ -1530,7 +1533,7 @@ function startSheet(url){if(url===gs.url)return;gs.url=url;clearTimeout(gs.timer
   let first=true;const pull=async()=>{if(gs.url!==url)return;
     try{const r=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(r.ok){const rows=parseCSV(await r.text());let n=0;
       for(const c of rows.slice(1)){const t=c[0],p=num(c[3]),pc=num(c[4]);if(!t||!p)continue;
-        if(t==='_KRW'){G.fx=p;continue}if(t==='_JPY'){G.jfx=p;continue}
+        if(t==='_KRW'){G.fx=p;RFX.KRW=1;if(pc)G.fxref=pc;continue}if(t==='_JPY'){G.jfx=p;RFX.JPY=1;if(pc)G.jfxref=pc;continue}
         const i=DEF.findIndex(d=>d[0]===t);if(i<0)continue;
         if(UL[i]!=null&&REAL[i]&&Date.now()-REAL[i].t<1800e3)continue;if(REAL[i]&&REAL[i].src!=='gs'&&Date.now()-REAL[i].t<300e3)continue;setReal(i,p,'gs',pc);n++}
       if(first&&n){first=false;save();render();toast(`${n}개 종목이 구글 시트의 실제 가격을 따라요`)}}}catch(e){}
@@ -1541,7 +1544,7 @@ async function pullLive(){try{let r=await fetch('https://raw.githubusercontent.c
   if(!r||!r.ok)r=await fetch('https://api.github.com/repos/Unknowns-babari/nasdaq-game/contents/live.json?ref=data',{headers:{Accept:'application/vnd.github.raw'},cache:'no-store'});if(r.ok){const j=await r.json();let n=0;
   // 예전 시세 파일이 섞여 들어오면 등락률이 왔다 갔다 하므로, 이미 반영한 것보다 오래된 파일은 버림
   const up=Date.parse(j.updated)||0;if(up&&up<=(pullLive.up||0)){setTimeout(pullLive,30e3);return}pullLive.up=up;
-  if(j.fx){if(j.fx.KRW>0&&!gs.url)G.fx=j.fx.KRW;if(j.fx.JPY>0&&!gs.url)G.jfx=j.fx.JPY}
+  if(j.fx&&!gs.url){const pc=j.fxpc||{};if(j.fx.KRW>0){G.fx=j.fx.KRW;RFX.KRW=1;if(pc.KRW>0)G.fxref=pc.KRW}if(j.fx.JPY>0){G.jfx=j.fx.JPY;RFX.JPY=1;if(pc.JPY>0)G.jfxref=pc.JPY}}
   for(const [t,q] of Object.entries(j.quotes||{})){const i=DEF.findIndex(d=>d[0]===t);if(i<0||!(q.p>0))continue;if(q.t&&REAL[i]&&REAL[i].qt&&q.t<REAL[i].qt)continue;
     if(UL[i]!=null&&REAL[i]&&Date.now()-REAL[i].t<1800e3)continue;if(REAL[i]&&REAL[i].src!=='yh'&&Date.now()-REAL[i].t<300e3)continue;setReal(i,q.p,'yh',q.pc);if(REAL[i])REAL[i].qt=q.t;n++}
   if(n&&!pullLive.done){pullLive.done=1;save();render();toast(`${n}개 종목이 실제 가격(약 20분 지연)을 따라요`)}}}catch(e){}

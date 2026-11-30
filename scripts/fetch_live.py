@@ -68,6 +68,7 @@ if miss:
 
 quotes = {t: q for t, q in res.items() if not t.startswith('_')}
 fx = {k[1:]: q['p'] for k, q in res.items() if k.startswith('_')}
+fxpc = {k[1:]: q['pc'] for k, q in res.items() if k.startswith('_') and q.get('pc')}
 print(f'{len(quotes)}/{len(syms) - 2} 종목, 환율 {fx}')
 if len(quotes) < 20:
     sys.exit('받아온 종목이 너무 적어요 (접속이 막혔을 수 있어요)')
@@ -75,9 +76,9 @@ try:
     old = json.load(open(OUT, encoding='utf-8'))
 except Exception:
     old = {}
-if old.get('quotes') == quotes and old.get('fx') == fx:
+if old.get('quotes') == quotes and old.get('fx') == fx and old.get('fxpc') == fxpc:
     print('변동 없음')
     sys.exit(3)
 json.dump({'updated': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-           'source': 'Yahoo Finance', 'fx': fx, 'quotes': quotes},
+           'source': 'Yahoo Finance', 'fx': fx, 'fxpc': fxpc, 'quotes': quotes},
           open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
