@@ -1537,10 +1537,13 @@ function startSheet(url){if(url===gs.url)return;gs.url=url;clearTimeout(gs.timer
     gs.timer=setTimeout(pull,120e3)};
   pull()}
 // GitHub Actions가 10분마다 갱신하는 live.json (야후 지연 시세). 시트·Finnhub이 최근에 넣은 값이 있으면 그쪽 우선.
-async function pullLive(){try{let r=await fetch('https://raw.githubusercontent.com/Unknowns-babari/nasdaq-game/data/live.json?t='+Date.now(),{cache:'no-store'}).catch(()=>null);if(!r||!r.ok)r=await fetch('live.json?t='+Date.now(),{cache:'no-store'});if(r.ok){const j=await r.json();let n=0;
+async function pullLive(){try{let r=await fetch('https://raw.githubusercontent.com/Unknowns-babari/nasdaq-game/data/live.json?t='+Date.now(),{cache:'no-store'}).catch(()=>null);
+  if(!r||!r.ok)r=await fetch('https://api.github.com/repos/Unknowns-babari/nasdaq-game/contents/live.json?ref=data',{headers:{Accept:'application/vnd.github.raw'},cache:'no-store'});if(r.ok){const j=await r.json();let n=0;
+  // 예전 시세 파일이 섞여 들어오면 등락률이 왔다 갔다 하므로, 이미 반영한 것보다 오래된 파일은 버림
+  const up=Date.parse(j.updated)||0;if(up&&up<=(pullLive.up||0)){setTimeout(pullLive,30e3);return}pullLive.up=up;
   if(j.fx){if(j.fx.KRW>0&&!gs.url)G.fx=j.fx.KRW;if(j.fx.JPY>0&&!gs.url)G.jfx=j.fx.JPY}
-  for(const [t,q] of Object.entries(j.quotes||{})){const i=DEF.findIndex(d=>d[0]===t);if(i<0||!(q.p>0))continue;
-    if(UL[i]!=null&&REAL[i]&&Date.now()-REAL[i].t<1800e3)continue;if(REAL[i]&&REAL[i].src!=='yh'&&Date.now()-REAL[i].t<300e3)continue;setReal(i,q.p,'yh',q.pc);n++}
+  for(const [t,q] of Object.entries(j.quotes||{})){const i=DEF.findIndex(d=>d[0]===t);if(i<0||!(q.p>0))continue;if(q.t&&REAL[i]&&REAL[i].qt&&q.t<REAL[i].qt)continue;
+    if(UL[i]!=null&&REAL[i]&&Date.now()-REAL[i].t<1800e3)continue;if(REAL[i]&&REAL[i].src!=='yh'&&Date.now()-REAL[i].t<300e3)continue;setReal(i,q.p,'yh',q.pc);if(REAL[i])REAL[i].qt=q.t;n++}
   if(n&&!pullLive.done){pullLive.done=1;save();render();toast(`${n}개 종목이 실제 가격(약 20분 지연)을 따라요`)}}}catch(e){}
   setTimeout(pullLive,30e3)}
 setTimeout(pullLive,3000);
