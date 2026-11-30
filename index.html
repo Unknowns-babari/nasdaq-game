@@ -1083,7 +1083,7 @@ function draw(){
   const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
   const dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;
   const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
-  const s=G.stocks[G.sel];document.querySelectorAll('[data-tf]').forEach(o=>{if(o.dataset.tf!=='live')o.disabled=!hasHist(G.sel)});if(TF!=='live'&&!hasHist(G.sel))TF='live';
+  const s=G.stocks[G.sel];$('tf').hidden=!hasHist(G.sel);if(TF!=='live'&&!hasHist(G.sel))TF='live';
   let d,N,PT=24,PB=20,VH=0;
   if(TF==='live'){N=W<520?40:70;d=s.c.concat([s.cur]).slice(-N)}
   else{const fd=frameData(G.sel);if(Date.now()-(HIST[DEF[G.sel][0]]||{at:0}).at>180e3)loadHist(G.sel);
